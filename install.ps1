@@ -152,7 +152,7 @@ if ($homeNow -notlike "$Launcher/*") {
   if ($stock -eq 'com.google.android.apps.tv.launcherx' -or $stock -eq 'com.google.android.tungsten.setupwraith') {
     # Google TV: стандартный экран нельзя просто отключить — его место займёт мастер настройки (setupwraith),
     # а перезагрузка в таком состоянии может сбросить телевизор. Это делает fix-home.ps1 по шагам, с проверкой Wi-Fi.
-    Write-Host '  Это Google TV: главный экран меняется отдельной командой fix-home.ps1 (см. ниже).'
+    Write-Host '  Это Google TV: системный экран не отключается, новый лаунчер ставится на «Домой» командой gtv-home.ps1 (см. ниже).'
     $stock = $null
   }
   elseif ($stock -and $stock -notmatch 'cvte' -and $stock -ne 'com.android.tv.settings' -and $stock -match '^[A-Za-z0-9_.]+$') {
@@ -170,7 +170,8 @@ if ($homeNow -like "$Launcher/*") {
 }
 else {
   Say "Готово, но главным экраном пока остался $homeNow."
-  Write-Host '  Чтобы сменить его, запустите: irm https://raw.githubusercontent.com/Mag1c3R/tv-setup/main/fix-home.ps1 | iex'
+  $fix = if ($homeNow -match 'launcherx|setupwraith') { 'gtv-home.ps1' } else { 'fix-home.ps1' }
+  Write-Host "  Чтобы сменить его, запустите: irm https://raw.githubusercontent.com/Mag1c3R/tv-setup/main/$fix | iex"
 }
 Write-Host '  • Кнопка VPN сверху открывает Happ — добавьте в нём свою подписку.'
 Write-Host '  • AirPlay: на iPhone «Повтор экрана» → «Android AirPlay».'

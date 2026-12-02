@@ -40,40 +40,11 @@ try {
   $isGtv = [bool](S pm list packages $LauncherX)
   $hasWraith = [bool](S pm list packages $Wraith)
   if ($isGtv -and $hasWraith) {
-    # Google TV: если launcherx отключён, а мастер настройки (setupwraith) включён, главным экраном становится
-    # его RecoveryActivity, и перезагрузка в таком состоянии может сбросить телевизор. Сначала вернуть launcherx.
-    if (S pm list packages -d $LauncherX) {
-      Write-Host 'Возвращаю стандартный экран Google TV (так безопасно), потом меняю его правильно…'
-      S pm enable $LauncherX | Out-Null
-      S input keyevent KEYCODE_HOME | Out-Null
-      Start-Sleep 3
-    }
-    if (-not (S pm list packages -d $Wraith)) {
-      # Wi-Fi, сохранённая при первой настройке, принадлежит setupwraith и пропадёт вместе с ним.
-      $owner = S dumpsys wifi | Select-String -Pattern 'cname=[^ ]*' -AllMatches | ForEach-Object { $_.Matches.Value } | Select-Object -Unique
-      if ($owner -match 'setupwraith') {
-        Write-Host "`nТелевизор подключён к Wi-Fi, сохранённой мастером настройки Google TV." -ForegroundColor Yellow
-        Write-Host 'Если отключить мастер, Wi-Fi пропадёт. Сначала на телевизоре: Настройки → Сеть → ваша сеть → «Удалить сеть»,'
-        Write-Host 'затем подключитесь к ней заново (или подключите кабель) и запустите эту команду ещё раз.'
-        Write-Host 'Сейчас главный экран — стандартный, телевизор в порядке.'
-        return
-      }
-      Write-Host "Отключаю мастер первой настройки Google TV ($Wraith)…"
-      S pm disable-user --user 0 $Wraith | Out-Null
-    }
-    Write-Host "Отключаю стандартный экран Google TV ($LauncherX)…"
-    S pm disable-user --user 0 $LauncherX | Out-Null
-    GoHome
-    $f = Focused
-    if ($f -match [regex]::Escape($Launcher)) {
-      Write-Host "`nГотово: новый лаунчер — главный экран." -ForegroundColor Green
-      Write-Host "Вернуть стандартный: Настройки → Приложения → Показать системные → включить «Google TV Home» и «Android Setup»."
-      Write-Host 'Перед сбросом к заводским настройкам сначала включите обратно «Android Setup».'
-    } else {
-      Write-Host "`nНе вышло ($f). Возвращаю стандартный экран." -ForegroundColor Yellow
-      S pm enable $LauncherX | Out-Null
-      S input keyevent KEYCODE_HOME | Out-Null
-    }
+    # Google TV: системный экран не отключается (после этого бывают перезагрузки и сброс). Новый лаунчер ставится
+    # на кнопку «Домой» командой gtv-home.ps1.
+    foreach ($p in $LauncherX, $Wraith) { if (S pm list packages -d $p) { S pm enable $p | Out-Null; Write-Host "  включено обратно: $p" } }
+    Write-Host "`
+Это Google TV. Запустите: irm https://raw.githubusercontent.com/Mag1c3R/tv-setup/main/gtv-home.ps1 | iex" -ForegroundColor Yellow
   } else {
     S cmd role add-role-holder android.app.role.HOME $Launcher | Out-Null
     GoHome
