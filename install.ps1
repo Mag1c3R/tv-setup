@@ -149,10 +149,8 @@ Write-Host '  • Кнопка VPN сверху открывает Happ — до
 Write-Host '  • AirPlay: на iPhone «Повтор экрана» → «Android AirPlay».'
 Write-Host "  • Бэкап: $Bk"
 
-# --- закрыть отладку -------------------------------------------------------
-$yn = Read-Host 'Выключить отладку на телевизоре (рекомендуется)? [Y/n]'
-if ($yn -match '^(n|н)$') { Write-Host 'Отладка оставлена включённой. Выключить: Настройки → Для разработчиков.' }
-else { S settings put global adb_enabled 0 2>$null | Out-Null; Write-Host 'Отладка выключена.' }
+# Отладка остаётся включённой: через неё можно донастроить телевизор позже (fix-home.ps1, install-apk.ps1).
+Write-Host '  • Отладка по сети оставлена включённой. Выключить: Настройки → Для разработчиков.'
 & $Adb disconnect $Ip 2>$null | Out-Null
 
 } finally {
