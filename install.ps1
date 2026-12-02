@@ -101,7 +101,7 @@ foreach ($f in 'launcher','happ','airplay','autoclose') {
   if ($out -notlike 'Success*') { Fail "не установилось: $f ($out)" }
 }
 
-# Лаунчер — главным экраном. Стандартный не отключается.
+# Лаунчер — главным экраном (если стандартный не уступит, он отключается ниже).
 S pm grant $Launcher android.permission.ACCESS_FINE_LOCATION 2>$null | Out-Null
 S cmd role add-role-holder android.app.role.HOME $Launcher 2>$null | Out-Null
 S cmd package set-home-activity --user 0 "$Launcher/.MainActivity" 2>$null | Out-Null
@@ -142,8 +142,26 @@ if ($yn -match '^(y|д)$') {
 S am force-stop $Launcher | Out-Null
 S am start -a android.intent.action.MAIN -c android.intent.category.HOME 2>$null | Out-Null
 Start-Sleep 3
-$homeNow = (S cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME).Split("`n")[-1]
-if ($homeNow -like "$Launcher/*") { Say 'Готово: новый лаунчер — главный экран.' }
+$HomeQ = 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'
+$homeNow = (S $HomeQ).Split("`n")[-1].Trim()
+# Стандартный лаунчер с повышенным приоритетом (Google TV / Android TV Home) не отдаёт место: он отключается
+# (pm disable-user, не удаляется). Не трогаются: платы CVTE (на них без стандартного экрана бывают сбои) и
+# системная заглушка Android, которая остаётся запасным главным экраном.
+if ($homeNow -notlike "$Launcher/*") {
+  $stock = $homeNow.Split('/')[0]
+  if ($stock -and $stock -notmatch 'cvte' -and $stock -ne 'com.android.tv.settings' -and $stock -match '^[A-Za-z0-9_.]+$') {
+    Write-Host "  Отключаю стандартный главный экран: $stock"
+    S pm disable-user --user 0 $stock | Out-Null
+    S cmd package set-home-activity --user 0 "$Launcher/.MainActivity" 2>$null | Out-Null
+    S am start -a android.intent.action.MAIN -c android.intent.category.HOME 2>$null | Out-Null
+    Start-Sleep 3
+    $homeNow = (S $HomeQ).Split("`n")[-1].Trim()
+  }
+}
+if ($homeNow -like "$Launcher/*") {
+  Say 'Готово: новый лаунчер — главный экран.'
+  if ($stock) { Write-Host "  Стандартный экран отключён. Вернуть: Настройки → Приложения → Показать системные → $stock → Включить." }
+}
 else { Say "Готово, но главным экраном пока остался $homeNow. Нажмите «Домой» на пульте и выберите «Home» / Clean Your TV, «Всегда»." }
 Write-Host '  • Кнопка VPN сверху открывает Happ — добавьте в нём свою подписку.'
 Write-Host '  • AirPlay: на iPhone «Повтор экрана» → «Android AirPlay».'
