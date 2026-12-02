@@ -54,8 +54,7 @@ try {
     Remove-Item $apk -Force -ErrorAction SilentlyContinue
   }
 
-  $yn = Read-Host 'Выключить отладку на телевизоре? [Y/n]'
-  if ($yn -notmatch '^(n|н)$') { & $Adb -s $Ip shell settings put global adb_enabled 0 2>&1 | Out-Null; Write-Host 'Отладка выключена.' }
+  Write-Host 'Отладка по сети оставлена включённой.'
   & $Adb disconnect $Ip 2>&1 | Out-Null
 } finally {
   if ($Adb -and (Test-Path $Adb)) { & $Adb kill-server 2>&1 | Out-Null }
