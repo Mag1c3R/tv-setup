@@ -149,7 +149,13 @@ $homeNow = (S $HomeQ).Split("`n")[-1].Trim()
 # системная заглушка Android, которая остаётся запасным главным экраном.
 if ($homeNow -notlike "$Launcher/*") {
   $stock = $homeNow.Split('/')[0]
-  if ($stock -and $stock -notmatch 'cvte' -and $stock -ne 'com.android.tv.settings' -and $stock -match '^[A-Za-z0-9_.]+$') {
+  if ($stock -eq 'com.google.android.apps.tv.launcherx' -or $stock -eq 'com.google.android.tungsten.setupwraith') {
+    # Google TV: стандартный экран нельзя просто отключить — его место займёт мастер настройки (setupwraith),
+    # а перезагрузка в таком состоянии может сбросить телевизор. Это делает fix-home.ps1 по шагам, с проверкой Wi-Fi.
+    Write-Host '  Это Google TV: главный экран меняется отдельной командой fix-home.ps1 (см. ниже).'
+    $stock = $null
+  }
+  elseif ($stock -and $stock -notmatch 'cvte' -and $stock -ne 'com.android.tv.settings' -and $stock -match '^[A-Za-z0-9_.]+$') {
     Write-Host "  Отключаю стандартный главный экран: $stock"
     S pm disable-user --user 0 $stock | Out-Null
     S cmd package set-home-activity --user 0 "$Launcher/.MainActivity" 2>$null | Out-Null
@@ -162,7 +168,10 @@ if ($homeNow -like "$Launcher/*") {
   Say 'Готово: новый лаунчер — главный экран.'
   if ($stock) { Write-Host "  Стандартный экран отключён. Вернуть: Настройки → Приложения → Показать системные → $stock → Включить." }
 }
-else { Say "Готово, но главным экраном пока остался $homeNow. Нажмите «Домой» на пульте и выберите «Home» / Clean Your TV, «Всегда»." }
+else {
+  Say "Готово, но главным экраном пока остался $homeNow."
+  Write-Host '  Чтобы сменить его, запустите: irm https://raw.githubusercontent.com/Mag1c3R/tv-setup/main/fix-home.ps1 | iex'
+}
 Write-Host '  • Кнопка VPN сверху открывает Happ — добавьте в нём свою подписку.'
 Write-Host '  • AirPlay: на iPhone «Повтор экрана» → «Android AirPlay».'
 Write-Host "  • Бэкап: $Bk"

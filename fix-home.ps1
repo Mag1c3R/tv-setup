@@ -1,12 +1,12 @@
-# Делает лаунчер главным экраном, если после install.ps1 остался прежний. Показывает, что на телевизоре.
+# Делает лаунчер главным экраном, если после install.ps1 остался прежний (в том числе на Google TV).
 #   irm https://raw.githubusercontent.com/Mag1c3R/tv-setup/main/fix-home.ps1 | iex
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $Launcher = 'com.gathin.tvhome'
-$Home_    = "$Launcher/.MainActivity"
-$HomeQ    = 'cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'
+$LauncherX = 'com.google.android.apps.tv.launcherx'
+$Wraith = 'com.google.android.tungsten.setupwraith'
 
 $Work = Join-Path $env:TEMP ("tv-fix-" + [guid]::NewGuid())
 New-Item -ItemType Directory $Work | Out-Null
@@ -29,43 +29,60 @@ try {
     if ($state -eq 'device') { break }
     Start-Sleep 2
   }
-  if ($state -ne 'device') { Write-Host 'Телевизор не отвечает: включите снова «Отладку по сети» (Настройки → Для разработчиков).' -ForegroundColor Red; return }
+  if ($state -ne 'device') { Write-Host 'Телевизор не отвечает: включите «Отладку по сети» (Настройки → Для разработчиков).' -ForegroundColor Red; return }
   function S { ((& $Adb -s $Ip shell @args 2>&1) -join "`n").Replace("`r", '') }
+  function Focused { (S dumpsys activity activities | Select-String 'mFocusedApp' | Select-Object -First 1).ToString() }
+  function GoHome { S cmd package set-home-activity --user 0 "$Launcher/.MainActivity" | Out-Null; S input keyevent KEYCODE_HOME | Out-Null; Start-Sleep 3 }
 
-  Write-Host "`n--- Что на телевизоре ---"
-  Write-Host ("Модель: " + (S getprop ro.product.model) + ", Android " + (S getprop ro.build.version.release))
-  Write-Host ("Лаунчер установлен: " + (S pm list packages $Launcher))
-  Write-Host ("Главный экран сейчас: " + (S $HomeQ).Split("`n")[-1])
-  Write-Host ("Роль HOME: " + (S cmd role get-role-holders android.app.role.HOME))
-  Write-Host "Кто может быть главным экраном:"
-  Write-Host (S cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME)
+  Write-Host ("`nТелевизор: " + (S getprop ro.product.model) + ", Android " + (S getprop ro.build.version.release))
+  if (-not (S pm list packages $Launcher)) { Write-Host 'Лаунчер не установлен: запустите install.ps1 ещё раз.' -ForegroundColor Red; return }
 
-  if (-not (S pm list packages $Launcher)) { Write-Host "`nЛаунчер не установлен: запустите install.ps1 ещё раз." -ForegroundColor Red; return }
-
-  Write-Host "`n--- Делаю лаунчер главным экраном ---"
-  Write-Host (S cmd role add-role-holder android.app.role.HOME $Launcher)
-  Write-Host (S cmd package set-home-activity --user 0 $Home_)
-  S am start -a android.intent.action.MAIN -c android.intent.category.HOME | Out-Null
-  Start-Sleep 3
-  $now = (S $HomeQ).Split("`n")[-1]
-  if ($now -like "$Launcher/*") { Write-Host "`nГотово: лаунчер — главный экран. Нажмите «Домой» на пульте." -ForegroundColor Green }
-  else {
-    Write-Host "`nТелевизор оставил главным экраном $now." -ForegroundColor Yellow
-    if ($now -match 'cvte') {
-      Write-Host 'Стандартный экран этой платы отключать нельзя. Нажмите «Домой» на пульте и выберите лаунчер, «Всегда».'
-    } else {
-      $yn = Read-Host "Отключить стандартный главный экран ($($now.Split('/')[0]))? Вернуть: Настройки → Приложения. [y/N]"
-      if ($yn -match '^(y|д)$') {
-        Write-Host (S pm disable-user --user 0 $now.Split('/')[0])
-        S cmd package set-home-activity --user 0 $Home_ | Out-Null
-        S am start -a android.intent.action.MAIN -c android.intent.category.HOME | Out-Null
-        Start-Sleep 3
-        Write-Host ("Главный экран теперь: " + (S $HomeQ).Split("`n")[-1])
-      }
+  $isGtv = [bool](S pm list packages $LauncherX)
+  $hasWraith = [bool](S pm list packages $Wraith)
+  if ($isGtv -and $hasWraith) {
+    # Google TV: если launcherx отключён, а мастер настройки (setupwraith) включён, главным экраном становится
+    # его RecoveryActivity, и перезагрузка в таком состоянии может сбросить телевизор. Сначала вернуть launcherx.
+    if (S pm list packages -d $LauncherX) {
+      Write-Host 'Возвращаю стандартный экран Google TV (так безопасно), потом меняю его правильно…'
+      S pm enable $LauncherX | Out-Null
+      S input keyevent KEYCODE_HOME | Out-Null
+      Start-Sleep 3
     }
+    if (-not (S pm list packages -d $Wraith)) {
+      # Wi-Fi, сохранённая при первой настройке, принадлежит setupwraith и пропадёт вместе с ним.
+      $owner = S dumpsys wifi | Select-String -Pattern 'cname=[^ ]*' -AllMatches | ForEach-Object { $_.Matches.Value } | Select-Object -Unique
+      if ($owner -match 'setupwraith') {
+        Write-Host "`nТелевизор подключён к Wi-Fi, сохранённой мастером настройки Google TV." -ForegroundColor Yellow
+        Write-Host 'Если отключить мастер, Wi-Fi пропадёт. Сначала на телевизоре: Настройки → Сеть → ваша сеть → «Удалить сеть»,'
+        Write-Host 'затем подключитесь к ней заново (или подключите кабель) и запустите эту команду ещё раз.'
+        Write-Host 'Сейчас главный экран — стандартный, телевизор в порядке.'
+        return
+      }
+      Write-Host "Отключаю мастер первой настройки Google TV ($Wraith)…"
+      S pm disable-user --user 0 $Wraith | Out-Null
+    }
+    Write-Host "Отключаю стандартный экран Google TV ($LauncherX)…"
+    S pm disable-user --user 0 $LauncherX | Out-Null
+    GoHome
+    $f = Focused
+    if ($f -match [regex]::Escape($Launcher)) {
+      Write-Host "`nГотово: новый лаунчер — главный экран." -ForegroundColor Green
+      Write-Host "Вернуть стандартный: Настройки → Приложения → Показать системные → включить «Google TV Home» и «Android Setup»."
+      Write-Host 'Перед сбросом к заводским настройкам сначала включите обратно «Android Setup».'
+    } else {
+      Write-Host "`nНе вышло ($f). Возвращаю стандартный экран." -ForegroundColor Yellow
+      S pm enable $LauncherX | Out-Null
+      S input keyevent KEYCODE_HOME | Out-Null
+    }
+  } else {
+    S cmd role add-role-holder android.app.role.HOME $Launcher | Out-Null
+    GoHome
+    $f = Focused
+    if ($f -match [regex]::Escape($Launcher)) { Write-Host "`nГотово: новый лаунчер — главный экран." -ForegroundColor Green }
+    else { Write-Host "`nГлавным экраном остался другой ($f). Нажмите «Домой» на пульте и выберите Clean Your TV, «Всегда»." -ForegroundColor Yellow }
   }
-  $yn = Read-Host "`nВыключить отладку на телевизоре? [Y/n]"
-  if ($yn -notmatch '^(n|н)$') { S settings put global adb_enabled 0 | Out-Null; Write-Host 'Отладка выключена.' }
+  Write-Host 'Отладка по сети оставлена включённой.'
+  & $Adb disconnect $Ip 2>&1 | Out-Null
 } finally {
   if ($Adb -and (Test-Path $Adb)) { & $Adb kill-server 2>&1 | Out-Null }
   Remove-Item $Work -Recurse -Force -ErrorAction SilentlyContinue
