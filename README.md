@@ -37,6 +37,15 @@ irm https://raw.githubusercontent.com/Mag1c3R/tv-setup/main/install-apk.ps1 | ie
 Спросит IP телевизора, затем прямую ссылку на `.apk` (или путь к файлу на ноутбуке) и поставит его. Можно
 вводить несколько ссылок подряд, пустой Enter — закончить. Ставьте только из источников, которым доверяете.
 
+## Не транслируется экран телефона (Windows)
+
+```powershell
+irm https://raw.githubusercontent.com/Mag1c3R/tv-setup/main/cast-fix.ps1 | iex
+```
+
+Покажет отключённые приложения и включит обратно Chromecast (трансляция с Android) и всё похожее на трансляцию,
+запустит AirPlay (для iPhone). Ничего не отключает.
+
 ## Что ставится
 
 | Что | Откуда |
